@@ -1,4 +1,4 @@
-> **Mirror.** This repository is a mirror of FitShield's `FS Engine/` directory at version 1.0 (source commit `b728f2e` of [EeshGarg/FitShield](https://github.com/EeshGarg/FitShield)). Official development happens there; do not edit files here directly. See [SYNC.md](SYNC.md).
+> **Mirror.** This repository is a mirror of FitShield's `FS Engine/` directory at version 1.0 (source commit `ffc3cb3` of [EeshGarg/FitShield](https://github.com/EeshGarg/FitShield)). Official development happens there; do not edit files here directly. See [SYNC.md](SYNC.md).
 >
 > The engine ships no data. FitShield's datasets live in [`data/`](https://github.com/EeshGarg/FitShield/tree/main/data) of the FitShield repo; from this standalone repo, pass `loadBlocklists({ dataDir })` pointing at a FitShield-shaped `data/` directory (the default `../data` only exists inside FitShield).
 
