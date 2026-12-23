@@ -22,18 +22,18 @@ const metadata = require("./metadata.js");
 const loader = require("./loader.js");
 
 // Default an omitted entry list to the loader's cache (raw reference — every
-// consumer below only reads it, and callers get copies via getLoadedEntries).
+// consumer below only reads it; it is never handed out).
 const withDefault = (list) => (Array.isArray(list) ? list : loader._cachedEntries());
 
 const api = {
   // Loading (loader.js)
   BLOCKLIST_FILES: loader.BLOCKLIST_FILES,
   loadBlocklists: loader.loadBlocklists,
-  getLoadedEntries: loader.getLoadedEntries,
+
 
   // Hostname semantics (hostnames.js)
   normalizeHostname: hostnames.normalizeHostname,
-  normalizeDomain: hostnames.normalizeDomain,
+
   domainMatches: hostnames.domainMatches,
 
   // Entry matching & filtering (entries.js) — entry list defaults to the cache
@@ -48,10 +48,16 @@ const api = {
 
   // Metadata & block policies (metadata.js)
   getCountryName: metadata.getCountryName,
-  getAvailableCountries: (list) => metadata.getAvailableCountries(withDefault(list)),
+  getAvailableCountries: (list, locale) => metadata.getAvailableCountries(withDefault(list), locale),
   getAvailableCategories: (list) => metadata.getAvailableCategories(withDefault(list)),
   shouldBlockByCountry: metadata.shouldBlockByCountry,
-  shouldBlockByCategory: metadata.shouldBlockByCategory
+  shouldBlockByCategory: metadata.shouldBlockByCategory,
+
+  // Hoisted forms of the two policies above, for callers testing MANY entries
+  // against one enabled-list. Same answers; the code set is built once instead
+  // of once per entry.
+  countryFilter: metadata.countryFilter,
+  categoryFilter: metadata.categoryFilter
 };
 
 // The service worker / event page consumes the engine through this global
