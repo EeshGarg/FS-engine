@@ -1,3 +1,7 @@
+> **Mirror.** This repository is a mirror of FitShield's `FS Engine/` directory at version 1.0 (source commit `df27ddf` of [EeshGarg/FitShield](https://github.com/EeshGarg/FitShield)). Official development happens there; do not edit files here directly. See [SYNC.md](SYNC.md).
+>
+> The engine ships no data. FitShield's datasets live in [`data/`](https://github.com/EeshGarg/FitShield/tree/main/data) of the FitShield repo; from this standalone repo, pass `loadBlocklists({ dataDir })` pointing at a FitShield-shaped `data/` directory (the default `../data` only exists inside FitShield).
+
 # FS Engine
 
 FitShield's metadata-driven **domain-blocking engine**. It answers one question
@@ -6,7 +10,7 @@ policy?"* — deterministically, with zero dependencies, in both Node.js and
 browser extensions.
 
 The engine ships **no data of its own**. Datasets live separately (in this
-repo: [`../data/`](../data/)) and are handed to the engine at load time, so the
+repo: [`data/`](https://github.com/EeshGarg/FitShield/tree/main/data)) and are handed to the engine at load time, so the
 same engine can drive any FitShield-shaped dataset.
 
 ```
@@ -26,8 +30,9 @@ FS Engine/
 ### Node.js
 
 ```js
-const engine = require("./FS Engine"); // resolves via package.json → index.js
+const engine = require("./FS-engine"); // or require("./") from this repo; resolves via package.json → index.js
 
+// inside an async function (or an ES module)
 await engine.loadBlocklists();                    // reads ../data/blocklists/*
 // or point it at any dataset directory:
 await engine.loadBlocklists({ dataDir: "/path/to/data" });
@@ -39,10 +44,14 @@ engine.domainMatches("fake-mcdonalds.com", "mcdonalds.com");    // false (label-
 
 ### Browser extension
 
-The packager (`../build.js`) bundles these modules into a single classic
+The packager ([`build.js`](https://github.com/EeshGarg/FitShield/tree/main/build.js)) bundles these modules into a single classic
 script, shipped as **`blocklist.js`** at the package root. Loading it (via
 `importScripts("blocklist.js")` in the service worker, or ahead of
-`background.js` in Firefox's `background.scripts`) defines the global:
+`background.js` in Firefox's `background.scripts`) defines the global. The
+loader resolves its datasets through whichever WebExtension namespace is
+present — `chrome.runtime.getURL` (Chrome/Brave/Edge, and also exposed by
+Firefox) or `browser.runtime.getURL` — so the same bundle runs on every
+supported browser:
 
 ```js
 importScripts("blocklist.js");
@@ -79,9 +88,9 @@ thrown on.
 
 ## Matching semantics
 
-These are the engine's contract; the Android adapter's Kotlin matcher
-implements the identical rule and is audit-enforced against it
-(`tools/android-audit.js`).
+These are the engine's contract, used by the browser extension and by the
+tooling and tests. (Before 1.0 the Android adapter's Kotlin matcher mirrored it;
+that matcher was removed with Android website blocking.)
 
 1. **Normalization** (`normalizeHostname`): lowercase; strip scheme, path,
    query, fragment, port, trailing dots, and one leading `www.`. Full URLs are
@@ -108,14 +117,12 @@ an optional entry list and fall back to the most recently loaded datasets.
 | --- | --- |
 | `BLOCKLIST_FILES` | `string[]` — dataset paths, relative to the data dir (Node) / extension root (browser). |
 | `loadBlocklists(options?)` | `Promise<Entry[]>` — loads every file in `BLOCKLIST_FILES`, flattens their `entries`, caches and returns the list. `options.dataDir` (Node only) overrides the default `../data`. |
-| `getLoadedEntries()` | `Entry[]` — a **copy** of the cached entries; `[]` before the first load. |
 
 ### Hostnames
 
 | | |
 | --- | --- |
 | `normalizeHostname(hostname)` | `string` — normalized host (see §Matching). Accepts URLs. Returns `""` for empty input. |
-| `normalizeDomain(entryOrString)` | `string` — like `normalizeHostname`, but also accepts an entry object (uses its `.domain`). |
 | `domainMatches(hostname, domain)` | `boolean` — apex-or-subdomain match, label-anchored. |
 
 ### Entries — matching & filtering
@@ -132,24 +139,26 @@ an optional entry list and fall back to the most recently loaded datasets.
 
 | | |
 | --- | --- |
-| `getCountryName(code)` | `string` — display name for an ISO code; unknown codes echo back. |
-| `getAvailableCountries(entries?)` | `[{ code, name, count }]` sorted by name — distinct countries in the data. **[defaults to cache]** |
+| `getCountryName(code, locale?)` | `string` — display name for an ISO 3166-1 alpha-2 code. Curated short forms win for English; otherwise resolved via `Intl.DisplayNames` (complete for every ISO code in modern browsers + Node 22+), falling back to the raw code. Pass a BCP-47 `locale` to localize. |
+| `getAvailableCountries(entries?, locale?)` | `[{ code, name, count }]` sorted by name — distinct countries in the data, named via `getCountryName`. **[defaults to cache]** |
 | `getAvailableCategories(entries?)` | `[{ category, count, specialties }]` sorted by category. **[defaults to cache]** |
 | `shouldBlockByCountry(entry, enabledCountries)` | `boolean` — entry is active in ANY enabled country. Empty/missing either side ⇒ `false`. |
 | `shouldBlockByCategory(entry, enabledCategories)` | `boolean` — entry's primary `category` is enabled (specialties deliberately don't match). |
+| `countryFilter(enabledCountries)` | `(entry) => boolean` — the same policy as `shouldBlockByCountry`, with the enabled-code set built once instead of once per entry. Use this when testing many entries against one list. |
+| `categoryFilter(enabledCategories)` | `(entry) => boolean` — likewise for `shouldBlockByCategory`. |
 
 ---
 
 ## Consumers in this repo
 
 - **Browser extension** — `extension/background.js` via the bundled
-  `blocklist.js` global (packaged by `../build.js`).
-- **Android adapter** — `tools/generate-android-rules.js` runs the engine over
-  the canonical data to emit `fitshield-rules.json` for the native VPN filter;
-  the Kotlin matcher mirrors `domainMatches` and an instrumentation test proves
-  parity on a generated fixture.
+  `blocklist.js` global (packaged by [`build.js`](https://github.com/EeshGarg/FitShield/tree/main/build.js)).
+- **Android adapter** — the native app (1.0) blocks apps only, by package name,
+  from `data/android/`; it no longer consumes the engine's host matching. (The
+  VPN-based site filter and its generated `fitshield-rules.json` were removed in
+  1.0 for Google Play policy compliance.)
 - **Tooling & tests** — validators require the engine directly
-  (`require("../FS Engine")`).
+  (`require("../FS Engine")` inside FitShield).
 
 ## Rules for changing the engine
 
@@ -158,7 +167,6 @@ an optional entry list and fall back to the most recently loaded datasets.
 - `hostnames.js` / `entries.js` / `metadata.js` must stay pure (no I/O, no
   state, no environment probes) — only `loader.js` may touch the outside world.
 - Never break the browser global: `FitShieldBlocklist` and its call signatures
-  are the compatibility contract with the shipped extension and Android WebView.
-- Matching-semantics changes require the Android parity fixture to be
-  regenerated (`npm run generate:android`) and the audits to pass — the Kotlin
-  matcher must be updated in the same change.
+  are the compatibility contract with the shipped extension (the Android WebView no longer loads the engine).
+- Matching-semantics changes require the audits to pass. (The Android Kotlin
+  host matcher and its parity fixture were removed in 1.0.)
